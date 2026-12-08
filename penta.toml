@@ -1,0 +1,21 @@
+[app]
+id      = "penta-business"
+name    = "Penta Business"
+type    = "suite"
+summary = "Bộ doanh nghiệp: ERP, chat chăm sóc khách hàng, chat nội bộ, CRM và AI"
+license = "MIT (code PentaOS); các app gốc giữ giấy phép riêng"
+
+[store]
+needs       = "none"
+min_pentaos = "0.1.0"
+permissions = ["network", "containers"]
+
+[requires]
+runtime = ["podman-or-docker"]
+
+[components]
+erpnext    = { path = "stacks/erpnext",    upstream = "https://github.com/frappe/erpnext",       default = true }
+chatwoot   = { path = "stacks/chatwoot",   upstream = "https://github.com/chatwoot/chatwoot",    default = true }
+mattermost = { path = "stacks/mattermost", upstream = "https://github.com/mattermost/mattermost", default = false }
+bridge     = { path = "apps/bridge", requires = ["chatwoot"], optional = ["erpnext"], default = true }
+crm        = { path = "apps/crm", default = false }

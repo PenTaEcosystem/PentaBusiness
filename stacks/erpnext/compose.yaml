@@ -1,0 +1,297 @@
+name: erpnext
+
+services:
+  backend:
+    image: ${PENTA_ERP_IMAGE:-penta-erpnext:v16.61.0}
+    # ERPNext goc + ung dung nho penta_portal (bieu tuong AI Flow, Chatwoot). Build: docker compose build backend
+    build: ./penta_image
+    networks:
+      - frappe_network
+    restart: unless-stopped
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - logs:/home/frappe/frappe-bench/logs
+      - flow-runtime:/home/frappe/frappe-bench/flow-server
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-admin}
+      MARIADB_ROOT_PASSWORD: ${DB_PASSWORD:-admin}
+    depends_on:
+      db:
+        condition: service_healthy
+      configurator:
+        condition: service_completed_successfully
+
+  configurator:
+    image: ${PENTA_ERP_IMAGE:-penta-erpnext:v16.61.0}
+    networks:
+      - frappe_network
+    restart: "no"
+    entrypoint:
+      - bash
+      - -c
+    command:
+      - >
+        ls -1 apps > sites/apps.txt;
+        bench set-config -g db_host $$DB_HOST;
+        bench set-config -gp db_port $$DB_PORT;
+        bench set-config -g redis_cache "redis://$$REDIS_CACHE";
+        bench set-config -g redis_queue "redis://$$REDIS_QUEUE";
+        bench set-config -g redis_socketio "redis://$$REDIS_QUEUE";
+        bench set-config -gp socketio_port $$SOCKETIO_PORT;
+        bench set-config -g flow_server_manager supervisor;
+        bench set-config -g flow_server_url http://backend:8000;
+        bench set-config -g webserver_host http://backend:8000;
+        bench set-config -gp webserver_port 8000;
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      REDIS_CACHE: redis-cache:6379
+      REDIS_QUEUE: redis-queue:6379
+      SOCKETIO_PORT: "9000"
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - logs:/home/frappe/frappe-bench/logs
+
+  create-site:
+    image: ${PENTA_ERP_IMAGE:-penta-erpnext:v16.61.0}
+    networks:
+      - frappe_network
+    restart: "no"
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - logs:/home/frappe/frappe-bench/logs
+    environment:
+      SITE_NAME: ${SITE_NAME:-frontend}
+      ERPNEXT_PUBLIC_PORT: ${ERPNEXT_PORT:-8080}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      DB_PASSWORD: ${DB_PASSWORD:-admin}
+    depends_on:
+      db:
+        condition: service_healthy
+      configurator:
+        condition: service_completed_successfully
+    entrypoint:
+      - bash
+      - -c
+    command:
+      - >
+        wait-for-it -t 120 db:3306;
+        wait-for-it -t 120 redis-cache:6379;
+        wait-for-it -t 120 redis-queue:6379;
+        export start=$$(date +%s);
+        until [[ -n $$(grep -hs ^ sites/common_site_config.json | jq -r ".db_host // empty") ]] &&
+          [[ -n $$(grep -hs ^ sites/common_site_config.json | jq -r ".redis_cache // empty") ]] &&
+          [[ -n $$(grep -hs ^ sites/common_site_config.json | jq -r ".redis_queue // empty") ]];
+        do
+          echo "Waiting for sites/common_site_config.json to be created";
+          sleep 5;
+          if (( $$(date +%s)-start > 120 )); then
+            echo "could not find sites/common_site_config.json with required keys";
+            exit 1;
+          fi;
+        done;
+        echo "sites/common_site_config.json found";
+        if [ -d "sites/$$SITE_NAME" ]; then
+          echo "Site $$SITE_NAME already exists, skipping creation";
+        else
+          bench new-site --mariadb-user-host-login-scope='%' --admin-password="$$ADMIN_PASSWORD" --db-root-username=root --db-root-password="$$DB_PASSWORD" --install-app erpnext --set-default "$$SITE_NAME";
+        fi;
+        bench --site "$$SITE_NAME" set-config -p socketio_port "$$ERPNEXT_PUBLIC_PORT";
+
+  db:
+    image: mariadb:11.8
+    networks:
+      - frappe_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 5s
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+      - --innodb-snapshot-isolation=OFF
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-admin}
+      MARIADB_ROOT_PASSWORD: ${DB_PASSWORD:-admin}
+    volumes:
+      - db-data:/var/lib/mysql
+
+  frontend:
+    image: ${PENTA_ERP_IMAGE:-penta-erpnext:v16.61.0}
+    networks:
+      - frappe_network
+    depends_on:
+      - websocket
+      - backend
+    restart: unless-stopped
+    command:
+      - nginx-entrypoint.sh
+    stop_signal: SIGQUIT
+    stop_grace_period: 10s
+    environment:
+      BACKEND: backend:8000
+      FRAPPE_SITE_NAME_HEADER: ${SITE_NAME:-frontend}
+      SOCKETIO: websocket:9000
+      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: "off"
+      PROXY_READ_TIMEOUT: 120
+      CLIENT_MAX_BODY_SIZE: 50m
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - logs:/home/frappe/frappe-bench/logs
+      # Sua loi chat phai F5 moi thay tin (xem ghi chu trong file)
+      - ./nginx/frappe.conf.template:/templates/nginx/frappe.conf.template:ro
+    ports:
+      - "${ERPNEXT_PORT:-8080}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  queue-long:
+    image: ${PENTA_ERP_IMAGE:-penta-erpnext:v16.61.0}
+    networks:
+      - frappe_network
+    restart: unless-stopped
+    command:
+      - bench
+      - worker
+      - --queue
+      - long,default,short
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - logs:/home/frappe/frappe-bench/logs
+      - flow-runtime:/home/frappe/frappe-bench/flow-server
+    environment:
+      FRAPPE_REDIS_CACHE: redis://redis-cache:6379
+      FRAPPE_REDIS_QUEUE: redis://redis-queue:6379
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+
+  queue-short:
+    image: ${PENTA_ERP_IMAGE:-penta-erpnext:v16.61.0}
+    networks:
+      - frappe_network
+    restart: unless-stopped
+    command:
+      - bench
+      - worker
+      - --queue
+      - short,default
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - logs:/home/frappe/frappe-bench/logs
+      - flow-runtime:/home/frappe/frappe-bench/flow-server
+    environment:
+      FRAPPE_REDIS_CACHE: redis://redis-cache:6379
+      FRAPPE_REDIS_QUEUE: redis://redis-queue:6379
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+
+  redis-queue:
+    image: redis:6.2-alpine
+    networks:
+      - frappe_network
+    restart: unless-stopped
+    volumes:
+      - redis-queue-data:/data
+
+  redis-cache:
+    image: redis:6.2-alpine
+    networks:
+      - frappe_network
+    restart: unless-stopped
+
+  scheduler:
+    image: ${PENTA_ERP_IMAGE:-penta-erpnext:v16.61.0}
+    networks:
+      - frappe_network
+    restart: unless-stopped
+    command:
+      - bench
+      - schedule
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - logs:/home/frappe/frappe-bench/logs
+      - flow-runtime:/home/frappe/frappe-bench/flow-server
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+
+  websocket:
+    image: ${PENTA_ERP_IMAGE:-penta-erpnext:v16.61.0}
+    networks:
+      - frappe_network
+    restart: unless-stopped
+    command:
+      - node
+      - /home/frappe/frappe-bench/apps/frappe/socketio.js
+    environment:
+      FRAPPE_REDIS_CACHE: redis://redis-cache:6379
+      FRAPPE_REDIS_QUEUE: redis://redis-queue:6379
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - logs:/home/frappe/frappe-bench/logs
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+
+  # Cap quyen cho volume socket (volume moi tao thuoc root)
+  flow-init:
+    image: ${PENTA_ERP_IMAGE:-penta-erpnext:v16.61.0}
+    network_mode: none
+    restart: "no"
+    user: "0:0"
+    entrypoint:
+      - bash
+      - -c
+    command:
+      - chown 1000:0 /home/frappe/frappe-bench/flow-server
+    volumes:
+      - flow-runtime:/home/frappe/frappe-bench/flow-server
+
+  # May chu Flow (Agent Flow). Cac dich vu khac noi qua socket trong volume flow-runtime
+  flow-server:
+    image: ${PENTA_ERP_IMAGE:-penta-erpnext:v16.61.0}
+    networks:
+      - frappe_network
+    restart: unless-stopped
+    # Xoa file pid/socket cu truoc khi chay: image khong co lenh `ps` nen
+    # `serve` bi loi neu con file pid tu lan chay truoc
+    command:
+      - bash
+      - -c
+      - rm -f flow-server/daemon.pid flow-server/flow.sock; exec bench flow-server serve
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - logs:/home/frappe/frappe-bench/logs
+      - flow-runtime:/home/frappe/frappe-bench/flow-server
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--unix-socket", "/home/frappe/frappe-bench/flow-server/flow.sock", "http://flow-server/healthz"]
+      start_period: 20s
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+      flow-init:
+        condition: service_completed_successfully
+
+volumes:
+  flow-runtime:
+  db-data:
+  redis-queue-data:
+  sites:
+  logs:
+
+networks:
+  frappe_network:
+    driver: bridge

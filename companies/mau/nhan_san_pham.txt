@@ -1,0 +1,9 @@
+# Nhãn sản phẩm cho Chatwoot và ERPNext (mẫu). Mỗi dòng: <nhãn>|<tên hiển thị>|<mẫu nhận diện>
+# - nhãn: bắt đầu bằng "sp-", chỉ chữ thường, số và dấu "-"
+# - mẫu nhận diện: biểu thức chính quy (Python), không phân biệt hoa thường
+# Bản thật của công ty để ở companies/<tên công ty>/nhan_san_pham.txt (không commit).
+sp-a100m|A100M|\ba[\s-]?100\s?m\b
+sp-a100|A100|\ba[\s-]?100\b(?!\s?m\b)
+sp-b200|B200 Plus|\bb[\s-]?200\b
+sp-c300|C300|\bc[\s-]?300\b
+sp-d400|D400|\bd[\s-]?400\b

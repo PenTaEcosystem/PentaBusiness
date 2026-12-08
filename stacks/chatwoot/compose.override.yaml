@@ -1,0 +1,24 @@
+# Ghi đè cho file compose chính thức của Chatwoot (docker-compose.production.yaml ở repo gốc chatwoot/chatwoot).
+# SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true cho phép Chatwoot gọi webhook tới bridge chạy trong mạng nội bộ.
+# Chỉ bật khi trang quản trị Chatwoot KHÔNG mở ra internet, hoặc đã khóa tài khoản quản trị chặt chẽ.
+services:
+  rails:
+    environment:
+      - SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
+
+  sidekiq:
+    environment:
+      - SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
+
+  postgres:
+    env_file: .env
+    environment:
+      - POSTGRES_DB=chatwoot
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    ports: !reset []
+
+  redis:
+    ports: !reset []

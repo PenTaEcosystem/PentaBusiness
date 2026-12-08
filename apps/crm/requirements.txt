@@ -1,0 +1,8 @@
+edge-tts>=7.0.0
+google-genai>=3.2.0
+pytest>=8.0.0
+python-dotenv>=1.0.0
+python-multipart>=0.0.9
+starlette>=0.40.0
+uvicorn>=0.30.0
+

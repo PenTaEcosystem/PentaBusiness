@@ -1,0 +1,1872 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>CRM Voice Studio — VAD → WAV → Gemini Decision 1 (Jev)</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a2f;
+      --panel-2: #17213b;
+      --border: #253358;
+      --text: #e6ecff;
+      --muted: #93a3c8;
+      --accent: #4f8cff;
+      --accent-2: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #162347 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 20px 18px 40px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding: 16px 20px;
+      background: rgba(18, 26, 47, 0.9);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    .title-group h1 {
+      margin: 0 0 4px;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .title-group p {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.listen { background: var(--accent-2); box-shadow: 0 0 10px var(--accent-2); }
+    .dot.speak { background: var(--green); box-shadow: 0 0 12px var(--green); }
+    .dot.wait { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+    .dot.err { background: var(--red); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.25fr 0.95fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: rgba(18, 26, 47, 0.92);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      margin: 0 0 12px;
+      font-size: 0.96rem;
+      font-weight: 650;
+      color: #f0f4ff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    button {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: #1d2b4e;
+    }
+
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    button.primary {
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      border-color: #60a5fa;
+      color: #fff;
+    }
+
+    button.primary.active {
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+      border-color: #f87171;
+    }
+
+    button.small {
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      border-radius: 8px;
+    }
+
+    .preset-btn.selected {
+      background: #1d3566;
+      border-color: var(--accent-2);
+      color: #e0f2fe;
+    }
+
+    .status-banner {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #0d1428;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      font-size: 0.9rem;
+    }
+
+    .meter-wrap {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .meter-row {
+      display: grid;
+      grid-template-columns: 165px 1fr 68px;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .bar-track {
+      position: relative;
+      height: 11px;
+      border-radius: 999px;
+      background: #0c1222;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #22c55e);
+      transition: width 0.05s linear;
+    }
+
+    .bar-fill.silence {
+      background: linear-gradient(90deg, #f59e0b, #ef4444);
+    }
+
+    .threshold-marker {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #fff;
+      opacity: 0.85;
+    }
+
+    canvas#waveCanvas {
+      width: 100%;
+      height: 82px;
+      display: block;
+      background: #0b1121;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .latest-box {
+      padding: 14px;
+      border-radius: 12px;
+      background: #0e162b;
+      border: 1px solid var(--border);
+    }
+
+    .latest-box.order {
+      border-color: rgba(34, 197, 94, 0.65);
+      background: rgba(20, 83, 45, 0.22);
+    }
+
+    .latest-box.no-order {
+      border-color: rgba(56, 189, 248, 0.55);
+      background: rgba(12, 74, 110, 0.2);
+    }
+
+    .latest-box.joke {
+      border-color: rgba(239, 68, 68, 0.65);
+      background: rgba(127, 29, 29, 0.2);
+    }
+
+    .verdict-pill {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .verdict-pill.order { background: rgba(34, 197, 94, 0.2); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.5); }
+    .verdict-pill.no-order { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.5); }
+    .verdict-pill.joke { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.55); }
+
+    .tree-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0;
+    }
+
+    .tree-chip {
+      font-size: 0.75rem;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #0c1222;
+      color: var(--muted);
+    }
+
+    .tree-chip.active-branch {
+      border-color: rgba(34, 197, 94, 0.8);
+      background: rgba(34, 197, 94, 0.2);
+      color: #dcfce7;
+      font-weight: 700;
+    }
+
+    .tree-chip.active-null {
+      border-color: rgba(239, 68, 68, 0.8);
+      background: rgba(239, 68, 68, 0.22);
+      color: #fee2e2;
+      font-weight: 700;
+    }
+
+    pre.json-box {
+      margin: 8px 0 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #090e1c;
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+      font-size: 0.77rem;
+      line-height: 1.45;
+      overflow-x: auto;
+    }
+
+    .reply-quote {
+      font-size: 1.06rem;
+      font-weight: 650;
+      margin: 4px 0 10px;
+      color: #ffffff;
+    }
+
+    .meta-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      font-size: 0.79rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    audio {
+      width: 100%;
+      height: 36px;
+      margin-top: 4px;
+    }
+
+    .slider-item {
+      margin-bottom: 13px;
+      padding-bottom: 11px;
+      border-bottom: 1px dashed rgba(37, 51, 88, 0.75);
+    }
+    .slider-item:last-child { border-bottom: none; margin-bottom: 4px; padding-bottom: 0; }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 4px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .slider-val {
+      color: var(--accent-2);
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+    }
+
+    .slider-desc {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      line-height: 1.35;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    select, input[type="text"] {
+      width: 100%;
+      background: #0c1222;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 0.86rem;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.83rem;
+      color: var(--text);
+      margin: 8px 0;
+      cursor: pointer;
+    }
+
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 480px;
+      overflow-y: auto;
+    }
+
+    .log-item {
+      padding: 12px;
+      border-radius: 10px;
+      background: #0d1427;
+      border: 1px solid var(--border);
+      font-size: 0.84rem;
+    }
+
+    .log-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .audio-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    @media (max-width: 600px) { .audio-pair { grid-template-columns: 1fr; } }
+
+    .mini-label {
+      font-size: 0.73rem;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>CRM Voice Studio — VAD → WAV → Gemini Decision 1 (Jev)</h1>
+        <p>Nghe micro trực tiếp, cắt đoạn WAV theo khoảng lặng có thể điều chỉnh, gửi thẳng lên <code>gemini-decision-1</code> và phản hồi bằng Edge TTS Vivienne Multilingual.</p>
+      </div>
+      <div class="badges">
+        <span class="badge"><span id="headerDot" class="dot"></span><span id="headerStatus">Sẵn sàng</span></span>
+        <span class="badge"><span id="audioDot" class="dot"></span><span id="audioStatusBadge">Loa: Chạm để mở</span></span>
+        <span class="badge">Node cây: <strong id="nodeBadge">root</strong></span>
+        <span class="badge">VAD: <strong id="vadBadge">Silero v5</strong></span>
+        <span class="badge">Jev: <strong>gemini-decision-1</strong></span>
+        <span class="badge">System 2: <strong>gemini-3.1-flash-lite</strong></span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- CỘT TRÁI: MICRO LIVE + KẾT QUẢ + LỊCH SỬ -->
+      <div>
+        <div class="card">
+          <div class="card-title">
+            <span>1. Nói chuyện thử trực tiếp (Mic → VAD → WAV → Jev → Flash-Lite)</span>
+            <span id="engineTag" style="font-size:0.76rem;color:var(--muted)">@ricky0123/vad-web (MIT)</span>
+          </div>
+
+          <div class="controls-row">
+            <button id="toggleMicBtn" class="primary">Bật Mic &amp; Bắt đầu nói</button>
+            <button id="flushBtn" disabled>Cắt &amp; Gửi ngay</button>
+            <button id="testSpeakerBtn" class="small">Test loa Vivienne</button>
+            <button id="resetNodeBtn" class="small">Về Node Gốc (root)</button>
+            <button id="enterFollowupBtn" class="small">Vào nhánh QA &amp; Ghi tên</button>
+            <button id="clearLogBtn" class="small">Xóa nhật ký</button>
+          </div>
+
+          <div class="status-banner">
+            <div><strong id="vadStateText">Micro đang tắt.</strong> <span id="vadSubText" style="color:var(--muted)">Bấm "Bật Mic" rồi nói thử câu có hoặc không có từ "đặt hàng".</span></div>
+            <div id="speechTimer" style="font-variant-numeric:tabular-nums;color:var(--accent-2);font-weight:700">0.0s</div>
+          </div>
+
+          <div class="meter-wrap">
+            <div class="meter-row">
+              <span>Xác suất tiếng nói (VAD)</span>
+              <div class="bar-track">
+                <div id="probFill" class="bar-fill"></div>
+                <div id="posMarker" class="threshold-marker" style="left:50%"></div>
+              </div>
+              <span id="probText" style="text-align:right;font-variant-numeric:tabular-nums">0%</span>
+            </div>
+            <div class="meter-row">
+              <span>Đếm khoảng lặng</span>
+              <div class="bar-track">
+                <div id="silenceFill" class="bar-fill silence"></div>
+              </div>
+              <span id="silenceText" style="text-align:right;font-variant-numeric:tabular-nums">0 ms</span>
+            </div>
+          </div>
+
+          <canvas id="waveCanvas" width="700" height="82"></canvas>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>2. Phản hồi mới nhất từ Gemini Decision 1 &amp; Edge TTS</span>
+          </div>
+          <div id="latestResult" class="latest-box">
+            <div style="color:var(--muted);font-size:0.88rem">Chưa có lượt nói nào. Hãy bật micro và nói thử, hoặc dùng mục "Test nhanh" ở bên phải.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>3. Khách hàng tự động lưu bởi Gemini 3.1 Flash-Lite (<code>customers.db</code>)</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span id="customerCount" style="font-size:0.78rem;color:var(--muted)">0 khách</span>
+              <button type="button" id="refreshCustomersBtn" class="small">Làm mới</button>
+              <button type="button" id="clearCustomersBtn" class="small">Xóa DB</button>
+            </div>
+          </div>
+          <div id="customersList" style="overflow-x:auto;font-size:0.82rem;color:var(--muted)">
+            Chưa có khách hàng nào. Khi ở nhánh con và anh đọc tên / SĐT, WAV sẽ xuống <code>gemini-3.1-flash-lite</code> để tự thêm khách hàng vào đây.
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>4. Nhật ký các đoạn WAV đã cắt &amp; kết quả Jev</span>
+            <span id="turnCount" style="font-size:0.78rem;color:var(--muted)">0 lượt</span>
+          </div>
+          <div id="logList" class="log-list">
+            <div style="color:var(--muted);font-size:0.84rem">Mỗi đoạn WAV sau khi VAD ngắt khoảng lặng sẽ xuất hiện ở đây để anh nghe lại và kiểm tra xác suất.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CỘT PHẢI: CHỈNH KHOẢNG LẶNG & TEST NHANH -->
+      <div>
+        <div class="card">
+          <div class="card-title">
+            <span>Chỉnh khoảng lặng &amp; Thông số VAD (Mã nguồn mở)</span>
+          </div>
+
+          <div style="margin-bottom:12px">
+            <div class="mini-label" style="margin-bottom:4px">Công nghệ VAD</div>
+            <select id="vadEngineSelect">
+              <option value="silero_v5">Silero VAD v5 (AI Neural — @ricky0123/vad-web, lọc nhiễu tốt)</option>
+              <option value="silero_legacy">Silero VAD Legacy (AI Neural — nhẹ hơn)</option>
+              <option value="energy">Energy / RMS VAD (Web Audio thuần — chỉnh dB trực tiếp)</option>
+            </select>
+          </div>
+
+          <div style="margin-bottom:14px">
+            <div class="mini-label" style="margin-bottom:6px">Preset khoảng lặng nhanh</div>
+            <div class="controls-row" style="margin-bottom:0;gap:6px">
+              <button type="button" class="small preset-btn" data-preset="fast">Nhanh (500ms)</button>
+              <button type="button" class="small preset-btn selected" data-preset="balanced">Cân bằng (900ms)</button>
+              <button type="button" class="small preset-btn" data-preset="slow">Nói chậm (1600ms)</button>
+              <button type="button" class="small preset-btn" data-preset="patient">Kiên nhẫn (2400ms)</button>
+            </div>
+          </div>
+
+          <div class="slider-item">
+            <div class="slider-head">
+              <span>Khoảng lặng ngắt câu (<code>redemptionMs</code>)</span>
+              <span class="slider-val" id="redemptionVal">900 ms</span>
+            </div>
+            <div class="slider-desc">Thời gian im lặng liên tục trước khi VAD chốt đoạn WAV gửi cho <code>gemini-decision-1</code>. Tăng lên nếu anh hay ngắt nhịp giữa câu.</div>
+            <input id="redemptionSlider" type="range" min="200" max="3000" step="50" value="900" />
+          </div>
+
+          <div class="slider-item">
+            <div class="slider-head">
+              <span id="posLabel">Độ nhạy bắt đầu nói (<code>positiveSpeechThreshold</code>)</span>
+              <span class="slider-val" id="posVal">0.50</span>
+            </div>
+            <div class="slider-desc" id="posDesc">Xác suất Silero VAD (0–1) để coi là bắt đầu nói. Giảm nếu nói nhỏ; tăng nếu phòng nhiều tạp âm.</div>
+            <input id="posSlider" type="range" min="0.20" max="0.90" step="0.05" value="0.50" />
+          </div>
+
+          <div class="slider-item" id="negSliderGroup">
+            <div class="slider-head">
+              <span>Ngưỡng coi là im lặng (<code>negativeSpeechThreshold</code>)</span>
+              <span class="slider-val" id="negVal">0.35</span>
+            </div>
+            <div class="slider-desc">Khi xác suất giọng xuống dưới mức này, bộ đếm khoảng lặng bắt đầu chạy (luôn nhỏ hơn ngưỡng bắt đầu nói).</div>
+            <input id="negSlider" type="range" min="0.10" max="0.80" step="0.05" value="0.35" />
+          </div>
+
+          <div class="slider-item">
+            <div class="slider-head">
+              <span>Độ dài nói tối thiểu (<code>minSpeechMs</code>)</span>
+              <span class="slider-val" id="minSpeechVal">250 ms</span>
+            </div>
+            <div class="slider-desc">Bỏ qua các tiếng click, ho hoặc nhiễu ngắn hơn ngưỡng này để không gửi nhầm lên API.</div>
+            <input id="minSpeechSlider" type="range" min="100" max="1000" step="50" value="250" />
+          </div>
+
+          <div class="slider-item">
+            <div class="slider-head">
+              <span>Đệm đầu câu (<code>preSpeechPadMs</code>)</span>
+              <span class="slider-val" id="prePadVal">300 ms</span>
+            </div>
+            <div class="slider-desc">Giữ lại phần âm thanh trước khi VAD kích hoạt để không bị cụt chữ đầu tiên.</div>
+            <input id="prePadSlider" type="range" min="100" max="1000" step="50" value="300" />
+          </div>
+
+          <div class="slider-item">
+            <div class="slider-head">
+              <span>Kiểu kịch bản Demo</span>
+            </div>
+            <div class="slider-desc"><strong>Cây kịch bản + Chống nói đùa (null):</strong> chọn đúng nhánh (<code>dat_hang</code>, <code>hoi_gia</code>, <code>ship_giao_hang</code>, <code>bao_hanh</code>, <code>gap_nhan_vien</code>) hoặc ép <strong>tất cả trường về <code>null</code></strong> nếu nói đùa/trêu chọc.</div>
+            <select id="pipelineModeSelect">
+              <option value="tree">Demo Cây Kịch Bản (5 nhánh) + Nói đùa → null</option>
+              <option value="binary">Demo 2 Nhánh Cơ Bản (đặt hàng / chưa nhận)</option>
+            </select>
+          </div>
+
+          <div class="slider-item" id="jokeGuardGroup">
+            <div class="slider-head">
+              <span>Ngưỡng lọc nói đùa → <code>null</code> (<code>joke_threshold</code>)</span>
+              <span class="slider-val" id="jokeThreshVal">0.50</span>
+            </div>
+            <div class="slider-desc">Nếu xác suất <code>is_joking_or_prank</code> ≥ ngưỡng này (hoặc <code>is_serious_crm</code> &lt; 0.50), toàn bộ trường CRM bị ép về <code>null</code>.</div>
+            <input id="jokeThreshSlider" type="range" min="0.30" max="0.90" step="0.05" value="0.50" />
+          </div>
+
+          <div class="slider-item">
+            <div class="slider-head">
+              <span>Chế độ nhận diện đơn hàng (<code>gemini-decision-1</code>)</span>
+            </div>
+            <div class="slider-desc">Mặc định hiểu cả từ đồng nghĩa ("chốt đơn", "lên đơn", "muốn mua", "lấy cho anh"...), hoặc có thể chuyển sang chỉ bắt đúng từ "đặt hàng".</div>
+            <select id="matchModeSelect">
+              <option value="intent">Hiểu ý định &amp; từ đồng nghĩa (đặt hàng, chốt đơn, mua hàng, lên đơn...)</option>
+              <option value="keyword">Chỉ bắt đúng cụm từ "đặt hàng"</option>
+            </select>
+          </div>
+
+          <div class="slider-item">
+            <div class="slider-head">
+              <span>Ngưỡng quyết định đặt hàng</span>
+              <span class="slider-val" id="orderThreshVal">0.50</span>
+            </div>
+            <div class="slider-desc">Xác suất <code>noul</code> tối thiểu từ <code>gemini-decision-1</code> để chốt khách đang đặt hàng.</div>
+            <input id="orderThreshSlider" type="range" min="0.30" max="0.90" step="0.05" value="0.50" />
+          </div>
+
+          <div class="slider-item">
+            <div class="slider-head">
+              <span>Âm lượng giọng phản hồi (Vivienne)</span>
+              <span class="slider-val" id="volumeVal">120%</span>
+            </div>
+            <div class="slider-desc">Điều chỉnh âm lượng phát qua Web Audio API (có thể tăng lên 200% nếu loa nhỏ).</div>
+            <input id="volumeSlider" type="range" min="0.4" max="2.0" step="0.1" value="1.2" />
+          </div>
+
+          <label class="checkbox-row">
+            <input id="autoPlayCheck" type="checkbox" checked />
+            <span>Tự động phát audio trả lời (Vivienne Multilingual)</span>
+          </label>
+          <label class="checkbox-row">
+            <input id="muteWhileBotCheck" type="checkbox" checked />
+            <span>Tạm dừng nhận giọng khi bot đang phát loa (chống vọng)</span>
+          </label>
+          <label class="checkbox-row">
+            <input id="pauseStreamWhileBotCheck" type="checkbox" />
+            <span>Ngắt hẳn micro khi bot phát (bật nếu dùng tai nghe Bluetooth bị mất tiếng)</span>
+          </label>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Test nhanh (Edge TTS / File WAV / File mẫu)</span>
+          </div>
+
+          <div style="display:flex;gap:8px;margin-bottom:10px">
+            <input id="ttsInput" type="text" value="Cho anh đặt hàng một con khủng long bạo chúa ship lên sao Hỏa nha em." placeholder="Nhập câu tiếng Việt muốn test..." />
+            <button id="testTtsBtn" class="primary" style="white-space:nowrap">Tạo TTS &amp; Gửi</button>
+          </div>
+
+          <div class="mini-label" style="margin-bottom:4px">Test nhanh Nói đùa (bắt buộc tất cả trường = <code>null</code>)</div>
+          <div class="controls-row" style="margin-bottom:8px;gap:6px">
+            <button type="button" class="small joke-preset-btn" data-text="Haha anh nói đùa thôi, cho anh đặt 100 tỷ cái tàu vũ trụ nhé.">Đùa: 100 tỷ tàu vũ trụ</button>
+            <button type="button" class="small joke-preset-btn" data-text="Cho anh đặt hàng một con khủng long bạo chúa ship lên sao Hỏa nha em.">Đùa: Đặt hàng khủng long</button>
+            <button type="button" class="small joke-preset-btn" data-text="Thôi chốt đơn cho anh một triệu cái luôn đi em ơi haha.">Đùa: Chốt đơn 1 triệu cái</button>
+          </div>
+
+          <div class="mini-label" style="margin-bottom:4px">Test nhanh Nghiêm túc (chọn đúng nhánh cây)</div>
+          <div class="controls-row" style="margin-bottom:8px;gap:6px">
+            <button type="button" class="small serious-preset-btn" data-text="Chốt đơn cho anh hai cái áo màu đen gửi về Hà Nội nhé.">Thật: Chốt đơn 2 áo</button>
+            <button type="button" class="small serious-preset-btn" data-text="Sản phẩm này giá bao nhiêu tiền vậy em?">Thật: Hỏi giá</button>
+            <button type="button" class="small serious-preset-btn" data-text="Máy anh bị lỗi màn hình rồi, bảo hành sao đây em?">Thật: Bảo hành</button>
+            <button type="button" class="small serious-preset-btn" data-text="Cho anh gặp nhân viên trực tiếp để trao đổi nhé.">Thật: Gặp nhân viên</button>
+          </div>
+
+          <div class="mini-label" style="margin-bottom:4px">Test nhanh Nhánh con QA &amp; Tự thêm Khách Hàng (<code>gemini-3.1-flash-lite</code>)</div>
+          <div class="controls-row" style="margin-bottom:8px;gap:6px">
+            <button type="button" class="small followup-preset-btn" data-node="dat_hang_collect_info" data-text="Ship mấy ngày nhận được và có được kiểm tra hàng không em?">QA con: Ship mấy ngày?</button>
+            <button type="button" class="small followup-preset-btn" data-node="dat_hang_collect_info" data-text="Bảo hành mấy tháng và lỗi có được đổi mới không em?">QA con: Bảo hành sao?</button>
+            <button type="button" class="small followup-preset-btn" data-node="dat_hang_collect_info" data-text="Anh tên Nguyễn Tuấn, số điện thoại 0901234567, giao về quận 1, đặt hai hộp sữa nhé.">Đọc tên &amp; SĐT → Flash-Lite</button>
+            <button type="button" class="small followup-preset-btn" data-node="dat_hang_collect_info" data-text="Haha đùa thôi anh tên Siêu Nhân đặt một triệu cái nha.">Đùa đọc tên giả → null</button>
+          </div>
+
+          <div class="controls-row" style="margin-bottom:10px">
+            <button id="sampleOrderBtn" class="small">Mẫu 2 nhánh: Có đặt hàng</button>
+            <button id="sampleNoOrderBtn" class="small">Mẫu 2 nhánh: Không đặt hàng</button>
+            <label class="small" style="cursor:pointer;display:inline-flex;align-items:center;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);font-size:0.78rem;font-weight:600">
+              Upload WAV/MP3
+              <input id="fileUploadInput" type="file" accept="audio/*" style="display:none" />
+            </label>
+          </div>
+
+          <div id="quickTestStatus" style="font-size:0.8rem;color:var(--muted)">
+            Dùng ngay khi chưa cắm micro hoặc để so sánh phản hồi của <code>gemini-decision-1</code>.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Persistent hidden audio fallback -->
+  <audio id="botFallbackAudio" preload="auto" style="display:none"></audio>
+
+  <!-- Local vendored open-source Silero VAD + ONNX Runtime Web -->
+  <script src="/static/vendor/ort/ort.wasm.min.js"></script>
+  <script src="/static/vendor/vad/bundle.min.js"></script>
+
+  <script>
+    const ui = {
+      toggleMicBtn: document.getElementById("toggleMicBtn"),
+      flushBtn: document.getElementById("flushBtn"),
+      testSpeakerBtn: document.getElementById("testSpeakerBtn"),
+      resetNodeBtn: document.getElementById("resetNodeBtn"),
+      enterFollowupBtn: document.getElementById("enterFollowupBtn"),
+      clearLogBtn: document.getElementById("clearLogBtn"),
+      headerDot: document.getElementById("headerDot"),
+      headerStatus: document.getElementById("headerStatus"),
+      audioDot: document.getElementById("audioDot"),
+      audioStatusBadge: document.getElementById("audioStatusBadge"),
+      nodeBadge: document.getElementById("nodeBadge"),
+      customersList: document.getElementById("customersList"),
+      customerCount: document.getElementById("customerCount"),
+      refreshCustomersBtn: document.getElementById("refreshCustomersBtn"),
+      clearCustomersBtn: document.getElementById("clearCustomersBtn"),
+      vadBadge: document.getElementById("vadBadge"),
+      engineTag: document.getElementById("engineTag"),
+      vadStateText: document.getElementById("vadStateText"),
+      vadSubText: document.getElementById("vadSubText"),
+      speechTimer: document.getElementById("speechTimer"),
+      probFill: document.getElementById("probFill"),
+      posMarker: document.getElementById("posMarker"),
+      probText: document.getElementById("probText"),
+      silenceFill: document.getElementById("silenceFill"),
+      silenceText: document.getElementById("silenceText"),
+      waveCanvas: document.getElementById("waveCanvas"),
+      latestResult: document.getElementById("latestResult"),
+      logList: document.getElementById("logList"),
+      turnCount: document.getElementById("turnCount"),
+      vadEngineSelect: document.getElementById("vadEngineSelect"),
+      redemptionSlider: document.getElementById("redemptionSlider"),
+      redemptionVal: document.getElementById("redemptionVal"),
+      posSlider: document.getElementById("posSlider"),
+      posVal: document.getElementById("posVal"),
+      posLabel: document.getElementById("posLabel"),
+      posDesc: document.getElementById("posDesc"),
+      negSlider: document.getElementById("negSlider"),
+      negVal: document.getElementById("negVal"),
+      negSliderGroup: document.getElementById("negSliderGroup"),
+      minSpeechSlider: document.getElementById("minSpeechSlider"),
+      minSpeechVal: document.getElementById("minSpeechVal"),
+      prePadSlider: document.getElementById("prePadSlider"),
+      prePadVal: document.getElementById("prePadVal"),
+      orderThreshSlider: document.getElementById("orderThreshSlider"),
+      orderThreshVal: document.getElementById("orderThreshVal"),
+      pipelineModeSelect: document.getElementById("pipelineModeSelect"),
+      jokeThreshSlider: document.getElementById("jokeThreshSlider"),
+      jokeThreshVal: document.getElementById("jokeThreshVal"),
+      jokeGuardGroup: document.getElementById("jokeGuardGroup"),
+      matchModeSelect: document.getElementById("matchModeSelect"),
+      volumeSlider: document.getElementById("volumeSlider"),
+      volumeVal: document.getElementById("volumeVal"),
+      autoPlayCheck: document.getElementById("autoPlayCheck"),
+      muteWhileBotCheck: document.getElementById("muteWhileBotCheck"),
+      pauseStreamWhileBotCheck: document.getElementById("pauseStreamWhileBotCheck"),
+      botFallbackAudio: document.getElementById("botFallbackAudio"),
+      ttsInput: document.getElementById("ttsInput"),
+      testTtsBtn: document.getElementById("testTtsBtn"),
+      sampleOrderBtn: document.getElementById("sampleOrderBtn"),
+      sampleNoOrderBtn: document.getElementById("sampleNoOrderBtn"),
+      fileUploadInput: document.getElementById("fileUploadInput"),
+      quickTestStatus: document.getElementById("quickTestStatus"),
+    };
+
+    const PRESETS = {
+      fast:     { redemptionMs: 500,  pos: 0.55, neg: 0.40, minSpeechMs: 200, prePadMs: 250 },
+      balanced: { redemptionMs: 900,  pos: 0.50, neg: 0.35, minSpeechMs: 250, prePadMs: 300 },
+      slow:     { redemptionMs: 1600, pos: 0.45, neg: 0.30, minSpeechMs: 300, prePadMs: 400 },
+      patient:  { redemptionMs: 2400, pos: 0.40, neg: 0.25, minSpeechMs: 350, prePadMs: 500 },
+    };
+
+    const state = {
+      isRunning: false,
+      engine: "silero_v5",
+      micVad: null,
+      energyRunner: null,
+      isSpeaking: false,
+      speechStartedAt: null,
+      silenceStartedAt: null,
+      botSpeaking: false,
+      turns: 0,
+      currentNode: "root",
+      lastFrame: new Float32Array(512),
+      playbackCtx: null,
+      decodedBuffers: new Map(),
+      activeSource: null,
+      botSafetyTimer: null,
+    };
+
+    function setCurrentNode(nodeName) {
+      state.currentNode = nodeName || "root";
+      ui.nodeBadge.textContent = state.currentNode;
+    }
+
+    async function refreshCustomersTable() {
+      try {
+        const resp = await fetch("/api/customers");
+        if (!resp.ok) return;
+        const payload = await resp.json();
+        const rows = payload.customers || [];
+        ui.customerCount.textContent = `${rows.length} khách`;
+        if (rows.length === 0) {
+          ui.customersList.innerHTML =
+            'Chưa có khách hàng nào. Khi ở nhánh con và anh đọc tên / SĐT, WAV sẽ xuống <code>gemini-3.1-flash-lite</code> để tự thêm khách hàng vào đây.';
+          return;
+        }
+        const trs = rows
+          .map(
+            (r) => `
+            <tr style="border-top:1px solid var(--border)">
+              <td style="padding:6px 8px">#${r.id}</td>
+              <td style="padding:6px 8px;color:#fff;font-weight:600">${escapeHtml(r.customer_name || "—")}</td>
+              <td style="padding:6px 8px">${escapeHtml(r.phone || "—")}</td>
+              <td style="padding:6px 8px">${escapeHtml(r.address || "—")}</td>
+              <td style="padding:6px 8px">${escapeHtml(r.product_note || "—")}</td>
+              <td style="padding:6px 8px;color:var(--accent-2)"><code>${escapeHtml(r.extractor_model)}</code></td>
+            </tr>`
+          )
+          .join("");
+        ui.customersList.innerHTML = `
+          <table style="width:100%;border-collapse:collapse;text-align:left">
+            <thead>
+              <tr style="color:var(--muted);font-size:0.75rem">
+                <th style="padding:6px 8px">ID</th>
+                <th style="padding:6px 8px">Tên khách</th>
+                <th style="padding:6px 8px">SĐT</th>
+                <th style="padding:6px 8px">Địa chỉ</th>
+                <th style="padding:6px 8px">Sản phẩm / Ghi chú</th>
+                <th style="padding:6px 8px">Model</th>
+              </tr>
+            </thead>
+            <tbody>${trs}</tbody>
+          </table>`;
+      } catch (_) {}
+    }
+
+    function updateAudioBadge(ok, text) {
+      ui.audioDot.className = "dot " + (ok ? "ok" : "wait");
+      ui.audioStatusBadge.textContent = text;
+    }
+
+    async function unlockAudioPlayback() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return false;
+      if (!state.playbackCtx) {
+        state.playbackCtx = new AudioCtx();
+      }
+      if (state.playbackCtx.state === "suspended") {
+        await state.playbackCtx.resume();
+      }
+      const unlocked = state.playbackCtx.state === "running";
+      updateAudioBadge(unlocked, unlocked ? "Loa: Đã mở khóa" : "Loa: Bị tạm khóa");
+      // Preload the primary reply buffer lazily; remaining branch MP3s decode on demand and cache.
+      for (const url of ["/audio/01_da_nhan_thong_tin.mp3", "/audio/07_dang_ghi_nhan_khach.mp3"]) {
+        if (!state.decodedBuffers.has(url)) {
+          fetch(url)
+            .then((r) => (r.ok ? r.arrayBuffer() : null))
+            .then((buf) => (buf ? state.playbackCtx.decodeAudioData(buf) : null))
+            .then((decoded) => { if (decoded) state.decodedBuffers.set(url, decoded); })
+            .catch(() => {});
+        }
+      }
+      return unlocked;
+    }
+
+    function stopBotPlayback() {
+      if (state.botSafetyTimer) {
+        clearTimeout(state.botSafetyTimer);
+        state.botSafetyTimer = null;
+      }
+      if (state.activeSource) {
+        try {
+          state.activeSource.onended = null;
+          state.activeSource.stop();
+        } catch (_) {}
+        state.activeSource = null;
+      }
+      try {
+        ui.botFallbackAudio.pause();
+        ui.botFallbackAudio.currentTime = 0;
+      } catch (_) {}
+    }
+
+    async function finishBotPlayback() {
+      if (state.botSafetyTimer) {
+        clearTimeout(state.botSafetyTimer);
+        state.botSafetyTimer = null;
+      }
+      state.activeSource = null;
+      if (ui.pauseStreamWhileBotCheck.checked && state.isRunning && state.micVad) {
+        try { await state.micVad.start(); } catch (_) {}
+      }
+      setTimeout(() => {
+        state.botSpeaking = false;
+        if (state.micVad && state.micVad.frameProcessor) {
+          state.micVad.frameProcessor.reset();
+        }
+      }, 250);
+    }
+
+    async function playBotReply(replyUrl, statusEl) {
+      stopBotPlayback();
+      const setPlayNote = (msg, color = "var(--accent-2)") => {
+        if (statusEl) {
+          statusEl.textContent = msg;
+          statusEl.style.color = color;
+        }
+      };
+
+      if (ui.muteWhileBotCheck.checked) {
+        state.botSpeaking = true;
+      }
+      if (ui.pauseStreamWhileBotCheck.checked && state.isRunning && state.micVad) {
+        try { await state.micVad.pause(); } catch (_) {}
+      }
+
+      // 1) Preferred path: unlocked Web Audio API (AudioContext survives async fetch)
+      try {
+        await unlockAudioPlayback();
+        if (state.playbackCtx && state.playbackCtx.state === "running") {
+          let audioBuffer = state.decodedBuffers.get(replyUrl);
+          if (!audioBuffer) {
+            const resp = await fetch(replyUrl);
+            const arr = await resp.arrayBuffer();
+            audioBuffer = await state.playbackCtx.decodeAudioData(arr);
+            state.decodedBuffers.set(replyUrl, audioBuffer);
+          }
+
+          const source = state.playbackCtx.createBufferSource();
+          const gainNode = state.playbackCtx.createGain();
+          gainNode.gain.value = parseFloat(ui.volumeSlider.value || "1.2");
+          source.buffer = audioBuffer;
+          source.connect(gainNode);
+          gainNode.connect(state.playbackCtx.destination);
+
+          state.activeSource = source;
+          setPlayNote("🔊 Đang phát giọng Vivienne Multilingual...", "#86efac");
+
+          source.onended = () => {
+            setPlayNote("✅ Đã phát xong phản hồi.", "var(--muted)");
+            void finishBotPlayback();
+          };
+          const safetyMs = Math.ceil(audioBuffer.duration * 1000) + 1200;
+          state.botSafetyTimer = setTimeout(() => {
+            if (state.botSpeaking) {
+              setPlayNote("✅ Đã phát xong phản hồi.", "var(--muted)");
+              void finishBotPlayback();
+            }
+          }, safetyMs);
+
+          source.start(0);
+          return;
+        }
+      } catch (webAudioErr) {
+        console.warn("WebAudio playback failed, trying <audio> fallback:", webAudioErr);
+      }
+
+      // 2) Fallback path: persistent <audio> element
+      try {
+        const el = ui.botFallbackAudio;
+        el.src = replyUrl;
+        el.volume = Math.min(1, parseFloat(ui.volumeSlider.value || "1.0"));
+        el.onended = () => {
+          setPlayNote("✅ Đã phát xong phản hồi.", "var(--muted)");
+          void finishBotPlayback();
+        };
+        el.onerror = () => {
+          setPlayNote("⚠️ Lỗi phát file audio phản hồi.", "#fca5a5");
+          void finishBotPlayback();
+        };
+        setPlayNote("🔊 Đang phát giọng Vivienne Multilingual...", "#86efac");
+        await el.play();
+      } catch (fallbackErr) {
+        setPlayNote(
+          `⚠️ Trình duyệt chặn tự phát (${fallbackErr.name}). Bấm "Nghe lại" bên dưới hoặc bấm "Test loa Vivienne".`,
+          "#fbbf24"
+        );
+        await finishBotPlayback();
+      }
+    }
+
+    function getParams() {
+      const pos = parseFloat(ui.posSlider.value);
+      let neg = parseFloat(ui.negSlider.value);
+      if (neg >= pos) {
+        neg = Math.max(0.05, +(pos - 0.05).toFixed(2));
+        ui.negSlider.value = neg;
+      }
+      return {
+        redemptionMs: parseInt(ui.redemptionSlider.value, 10),
+        positiveSpeechThreshold: pos,
+        negativeSpeechThreshold: neg,
+        minSpeechMs: parseInt(ui.minSpeechSlider.value, 10),
+        preSpeechPadMs: parseInt(ui.prePadSlider.value, 10),
+        orderThreshold: parseFloat(ui.orderThreshSlider.value),
+        jokeThreshold: parseFloat(ui.jokeThreshSlider.value),
+        pipelineMode: ui.pipelineModeSelect.value || "tree",
+      };
+    }
+
+    function escapeHtml(raw) {
+      return String(raw ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function refreshParamLabels() {
+      const p = getParams();
+      ui.redemptionVal.textContent = `${p.redemptionMs} ms`;
+      ui.minSpeechVal.textContent = `${p.minSpeechMs} ms`;
+      ui.prePadVal.textContent = `${p.preSpeechPadMs} ms`;
+      ui.orderThreshVal.textContent = p.orderThreshold.toFixed(2);
+      ui.jokeThreshVal.textContent = p.jokeThreshold.toFixed(2);
+      ui.negVal.textContent = p.negativeSpeechThreshold.toFixed(2);
+      ui.volumeVal.textContent = `${Math.round(parseFloat(ui.volumeSlider.value || "1.2") * 100)}%`;
+      ui.jokeGuardGroup.style.display = p.pipelineMode === "tree" ? "block" : "none";
+
+      if (state.engine === "energy") {
+        const rmsThresh = (p.positiveSpeechThreshold * 0.12).toFixed(3);
+        ui.posVal.textContent = `RMS ${rmsThresh}`;
+        ui.posLabel.innerHTML = `Ngưỡng âm lượng Energy (<code>RMS</code>)`;
+        ui.posDesc.textContent = "Độ lớn âm thanh tối thiểu để coi là đang nói (chế độ Energy fallback).";
+        ui.negSliderGroup.style.opacity = "0.45";
+        ui.vadBadge.textContent = "Energy / RMS";
+        ui.engineTag.textContent = "Web Audio API RMS VAD";
+      } else {
+        ui.posVal.textContent = p.positiveSpeechThreshold.toFixed(2);
+        ui.posLabel.innerHTML = `Độ nhạy bắt đầu nói (<code>positiveSpeechThreshold</code>)`;
+        ui.posDesc.textContent = "Xác suất Silero VAD (0–1) để coi là bắt đầu nói. Giảm nếu nói nhỏ; tăng nếu phòng nhiều tạp âm.";
+        ui.negSliderGroup.style.opacity = "1";
+        ui.vadBadge.textContent = state.engine === "silero_legacy" ? "Silero Legacy" : "Silero v5";
+        ui.engineTag.textContent = "@ricky0123/vad-web (MIT)";
+      }
+      ui.posMarker.style.left = `${Math.round(p.positiveSpeechThreshold * 100)}%`;
+
+      if (state.micVad && typeof state.micVad.setOptions === "function") {
+        state.micVad.setOptions({
+          positiveSpeechThreshold: p.positiveSpeechThreshold,
+          negativeSpeechThreshold: p.negativeSpeechThreshold,
+          redemptionMs: p.redemptionMs,
+          minSpeechMs: p.minSpeechMs,
+          preSpeechPadMs: p.preSpeechPadMs,
+        });
+      }
+    }
+
+    function setHeaderState(mode, title, subtitle) {
+      ui.headerDot.className = "dot " + mode;
+      ui.headerStatus.textContent = title;
+      ui.vadStateText.textContent = title;
+      if (subtitle !== undefined) {
+        ui.vadSubText.textContent = subtitle;
+      }
+    }
+
+    // Encode mono Float32Array samples to standard 16-bit PCM WAV (RIFF/WAVE)
+    function encodeWav16BitPcm(samples, sampleRate = 16000) {
+      const buffer = new ArrayBuffer(44 + samples.length * 2);
+      const view = new DataView(buffer);
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + samples.length * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true); // PCM
+      view.setUint16(22, 1, true); // mono
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, samples.length * 2, true);
+
+      let offset = 44;
+      for (let i = 0; i < samples.length; i++, offset += 2) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      }
+      return buffer;
+    }
+
+    function drawWaveform(frame) {
+      const canvas = ui.waveCanvas;
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.fillStyle = "#0b1121";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = "#1f2d52";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+
+      if (!frame || frame.length === 0) return;
+      ctx.strokeStyle = state.isSpeaking ? "#22c55e" : "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const step = Math.max(1, Math.floor(frame.length / w));
+      for (let x = 0; x < w; x++) {
+        const idx = Math.min(frame.length - 1, x * step);
+        const y = (0.5 - frame[idx] * 0.45) * h;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    function updateSilenceVisual() {
+      const p = getParams();
+      if (state.isSpeaking && state.speechStartedAt) {
+        const elapsed = ((performance.now() - state.speechStartedAt) / 1000).toFixed(1);
+        ui.speechTimer.textContent = `${elapsed}s`;
+      } else {
+        ui.speechTimer.textContent = "0.0s";
+      }
+
+      if (state.isSpeaking && state.silenceStartedAt) {
+        const silentMs = Math.min(p.redemptionMs, performance.now() - state.silenceStartedAt);
+        const pct = Math.round((silentMs / p.redemptionMs) * 100);
+        ui.silenceFill.style.width = `${pct}%`;
+        ui.silenceText.textContent = `${Math.round(silentMs)} ms`;
+      } else {
+        ui.silenceFill.style.width = "0%";
+        ui.silenceText.textContent = "0 ms";
+      }
+      requestAnimationFrame(updateSilenceVisual);
+    }
+    requestAnimationFrame(updateSilenceVisual);
+
+    async function sendAudioToJev(blob, filename, durationMs, sourceLabel) {
+      const p = getParams();
+      const inputAudioUrl = URL.createObjectURL(blob);
+      setHeaderState("wait", "Đang gửi WAV lên gemini-decision-1...", `Kích thước ${(blob.size / 1024).toFixed(1)} KB`);
+
+      const formData = new FormData();
+      formData.append("file", blob, filename);
+      if (durationMs !== null && durationMs !== undefined) {
+        formData.append("duration_ms", String(durationMs));
+      }
+
+      if (p.pipelineMode === "tree") {
+        formData.append("joke_threshold", String(p.jokeThreshold));
+        formData.append("serious_threshold", "0.50");
+        formData.append("current_node", state.currentNode || "root");
+        const resp = await fetch("/api/tree-turn", { method: "POST", body: formData });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+        renderTreeResult(data, inputAudioUrl, sourceLabel);
+      } else {
+        formData.append("threshold", String(p.orderThreshold));
+        formData.append("mode", ui.matchModeSelect.value || "intent");
+        const resp = await fetch("/api/vad-turn", { method: "POST", body: formData });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+        renderTurnResult(data, inputAudioUrl, sourceLabel);
+      }
+
+      if (state.isRunning) {
+        setHeaderState("listen", "Đang lắng nghe...", `Khoảng lặng ngắt câu: ${p.redemptionMs} ms`);
+      } else {
+        setHeaderState("ok", "Đã xử lý xong", "Bật mic để tiếp tục hoặc test thêm.");
+      }
+    }
+
+    function renderTreeResult(data, inputAudioUrl, sourceLabel) {
+      state.turns += 1;
+      ui.turnCount.textContent = `${state.turns} lượt`;
+
+      const fields = data.fields || {};
+      const diag = data.diagnostics || {};
+      const evaluatedNode = data.current_node || diag.evaluated_node || "root";
+      const isRoot = evaluatedNode === "root";
+      const isNull = Boolean(data.is_joke_or_non_serious) || fields.scenario === null;
+      const boxCls = isNull ? "joke" : "order";
+      const pillCls = isNull ? "joke" : "order";
+      const verdictText = isNull
+        ? "🚫 NÓI ĐÙA / KHÔNG NGHIÊM TÚC → TẤT CẢ TRƯỜNG = null"
+        : data.status === "CUSTOMER_RECORDED"
+        ? `✅ ĐÃ GHI NHẬN KHÁCH HÀNG (System 2: gemini-3.1-flash-lite)`
+        : `✅ CHỌN NHÁNH CÂY (${escapeHtml(evaluatedNode)}): ${escapeHtml(fields.scenario)}`;
+
+      const branchDefs = isRoot
+        ? [
+            ["dat_hang", "1. Đặt hàng"],
+            ["hoi_gia", "2. Hỏi giá"],
+            ["ship_giao_hang", "3. Ship / Giao hàng"],
+            ["bao_hanh", "4. Bảo hành"],
+            ["gap_nhan_vien", "5. Gặp nhân viên"],
+          ]
+        : [
+            ["provide_customer_info", "1. Ghi nhận Tên/SĐT → Flash-Lite"],
+            ["qa_price_detail", "2. QA Giá & Combo"],
+            ["qa_shipping_time", "3. QA Thời gian Ship"],
+            ["qa_warranty_policy", "4. QA Bảo hành"],
+            ["switch_to_order", "5. Chốt đơn"],
+            ["confirm_end", "6. Kết thúc"],
+          ];
+      const chipsHtml = branchDefs
+        .map(([id, label]) => {
+          const active = !isNull && fields.scenario === id ? "active-branch" : "";
+          return `<span class="tree-chip ${active}">${label}</span>`;
+        })
+        .join("") + `<span class="tree-chip ${isNull ? "active-null" : ""}">null (Nói đùa / Ngoài luồng)</span>`;
+
+      if (!isNull && fields.next_node) {
+        setCurrentNode(fields.next_node);
+      }
+
+      const jokePct = (Number(diag.is_joking_or_prank || 0) * 100).toFixed(1);
+      const seriousPct = (Number(diag.is_serious_crm || 0) * 100).toFixed(1);
+      const rawChoicePct = (Number(diag.raw_choice_confidence || 0) * 100).toFixed(1);
+      const durText = data.duration_ms ? `${(data.duration_ms / 1000).toFixed(2)}s · ` : "";
+      const sizeKb = `${(data.audio_size_bytes / 1024).toFixed(1)} KB`;
+      const fieldsJson = escapeHtml(JSON.stringify(fields, null, 2));
+
+      let extractorHtml = "";
+      if (data.extracted_customer) {
+        const extJson = escapeHtml(JSON.stringify(data.extracted_customer, null, 2));
+        const savedNote = data.saved_customer
+          ? `<span style="color:#86efac;font-weight:700">💾 Đã tự động lưu vào customers.db (ID #${data.saved_customer.id})</span>`
+          : `<span style="color:#fbbf24">Chưa thấy tên/SĐT rõ ràng để ghi DB.</span>`;
+        extractorHtml = `
+          <div style="margin-top:8px">
+            <div class="mini-label">System 2 (<code>gemini-3.1-flash-lite</code>) trích xuất từ WAV &amp; lưu CRM: ${savedNote}</div>
+            <pre class="json-box">${extJson}</pre>
+          </div>`;
+        void refreshCustomersTable();
+      }
+
+      const replySection = isNull
+        ? `<div style="font-size:0.84rem;color:#fca5a5;margin:6px 0">
+             ⛔ Không kích hoạt đơn hàng, không gọi <code>gemini-3.1-flash-lite</code> &amp; không phát phản hồi CRM (<code>reply_text: null</code>, <code>reply_audio_url: null</code>).
+           </div>`
+        : `<div class="reply-quote">“${escapeHtml(fields.reply_text)}”</div>
+           <div class="controls-row" style="margin-bottom:8px">
+             <button type="button" id="replayLatestBtn" class="small">🔊 Nghe lại câu trả lời</button>
+             <span id="playbackStatus" style="font-size:0.8rem;color:var(--muted)">Đang chuẩn bị phát...</span>
+           </div>
+           <audio id="latestReplyPlayer" controls preload="metadata" src="${escapeHtml(fields.reply_audio_url)}"></audio>`;
+
+      ui.latestResult.className = `latest-box ${boxCls}`;
+      ui.latestResult.innerHTML = `
+        <span class="verdict-pill ${pillCls}">${verdictText}</span>
+        <div class="tree-chips">${chipsHtml}</div>
+        ${replySection}
+        <div class="meta-grid">
+          <span><strong>Nguồn:</strong> ${escapeHtml(sourceLabel)} (${durText}${sizeKb})</span>
+          <span><strong>Node đánh giá:</strong> ${escapeHtml(evaluatedNode)} → <strong>Node kế tiếp:</strong> ${escapeHtml(state.currentNode)}</span>
+          <span><strong>Nói đùa (<code>is_joking_or_prank</code>):</strong> ${jokePct}%</span>
+          <span><strong>Nghiêm túc (<code>is_serious_crm</code>):</strong> ${seriousPct}%</span>
+          <span><strong>Nhánh thô từ <code>choice</code>:</strong> ${escapeHtml(diag.raw_choice)} (${rawChoicePct}%)</span>
+          <span><strong>Audio tokens:</strong> ${data.audio_tokens} · <strong>Output tokens:</strong> ${data.total_output_tokens}</span>
+          <span><strong>Độ trễ API:</strong> ${data.latency_ms} ms</span>
+        </div>
+        <div class="mini-label">Toàn bộ các trường CRM trả về (JSON):</div>
+        <pre class="json-box">${fieldsJson}</pre>
+        ${extractorHtml}
+      `;
+
+      if (!isNull && fields.reply_audio_url) {
+        const playbackStatusEl = document.getElementById("playbackStatus");
+        const replayBtn = document.getElementById("replayLatestBtn");
+        if (replayBtn) {
+          replayBtn.addEventListener("click", () => {
+            void playBotReply(fields.reply_audio_url, playbackStatusEl);
+          });
+        }
+        if (ui.autoPlayCheck.checked) {
+          void playBotReply(fields.reply_audio_url, playbackStatusEl);
+        } else if (playbackStatusEl) {
+          playbackStatusEl.textContent = 'Đang tắt tự động phát (bấm "Nghe lại" hoặc play để nghe).';
+        }
+      }
+
+      if (state.turns === 1) {
+        ui.logList.innerHTML = "";
+      }
+      const timeLabel = new Date().toLocaleTimeString("vi-VN");
+      const item = document.createElement("div");
+      item.className = "log-item";
+      item.innerHTML = `
+        <div class="log-top">
+          <span><strong>#${state.turns}</strong> · ${timeLabel} · ${escapeHtml(sourceLabel)}</span>
+          <span class="verdict-pill ${pillCls}" style="margin:0">${isNull ? "scenario: null (Nói đùa)" : `scenario: ${escapeHtml(fields.scenario)}`}</span>
+        </div>
+        <div style="color:var(--muted);font-size:0.78rem">
+          joke=${jokePct}% · serious=${seriousPct}% · raw_choice=${escapeHtml(diag.raw_choice)} · ${data.audio_tokens} audio tokens · ${data.latency_ms} ms
+        </div>
+        <div class="audio-pair">
+          <div>
+            <div class="mini-label">Audio đầu vào đã gửi Jev</div>
+            <audio controls preload="metadata" src="${escapeHtml(inputAudioUrl)}"></audio>
+          </div>
+          <div>
+            <div class="mini-label">Phản hồi CRM</div>
+            ${fields.reply_audio_url ? `<audio controls preload="none" src="${escapeHtml(fields.reply_audio_url)}"></audio>` : '<div style="font-size:0.78rem;color:#fca5a5;padding:6px 0">null (Không phát audio)</div>'}
+          </div>
+        </div>
+      `;
+      ui.logList.prepend(item);
+    }
+
+    function renderTurnResult(data, inputAudioUrl, sourceLabel) {
+      state.turns += 1;
+      ui.turnCount.textContent = `${state.turns} lượt`;
+
+      const isOrder = Boolean(data.heard_order_keyword);
+      const cls = isOrder ? "order" : "no-order";
+      const modeLabel = data.match_mode === "keyword" ? 'Khớp đúng "đặt hàng"' : "Ý định & đồng nghĩa";
+      const verdictText = isOrder
+        ? '✅ NHẬN DIỆN ĐẶT HÀNG / MUA HÀNG'
+        : '💬 CHƯA CÓ Ý ĐỊNH ĐẶT HÀNG';
+      const probPct = (Number(data.probability) * 100).toFixed(1);
+      const intentPct = (Number(data.intent_probability ?? data.probability) * 100).toFixed(1);
+      const exactPct = (Number(data.exact_keyword_probability ?? data.probability) * 100).toFixed(1);
+      const confPct = (Number(data.confidence) * 100).toFixed(1);
+      const durText = data.duration_ms ? `${(data.duration_ms / 1000).toFixed(2)}s · ` : "";
+      const sizeKb = `${(data.audio_size_bytes / 1024).toFixed(1)} KB`;
+
+      const replyUrl = data.reply_audio_url;
+
+      ui.latestResult.className = `latest-box ${cls}`;
+      ui.latestResult.innerHTML = `
+        <span class="verdict-pill ${cls}">${verdictText}</span>
+        <div class="reply-quote">“${data.reply_text}”</div>
+        <div class="meta-grid">
+          <span><strong>Nguồn:</strong> ${sourceLabel} (${durText}${sizeKb})</span>
+          <span><strong>Chế độ (${modeLabel}):</strong> ${probPct}% (ngưỡng ${(data.threshold * 100).toFixed(0)}%)</span>
+          <span><strong>Ý định &amp; đồng nghĩa:</strong> ${intentPct}% · <strong>Đúng từ "đặt hàng":</strong> ${exactPct}%</span>
+          <span><strong>Confidence:</strong> ${confPct}%</span>
+          <span><strong>Audio tokens:</strong> ${data.audio_tokens} · <strong>Output tokens:</strong> ${data.total_output_tokens}</span>
+          <span><strong>Độ trễ API:</strong> ${data.latency_ms} ms</span>
+        </div>
+        <div class="controls-row" style="margin-bottom:8px">
+          <button type="button" id="replayLatestBtn" class="small">🔊 Nghe lại câu trả lời</button>
+          <span id="playbackStatus" style="font-size:0.8rem;color:var(--muted)">Đang chuẩn bị phát...</span>
+        </div>
+        <audio id="latestReplyPlayer" controls preload="metadata" src="${replyUrl}"></audio>
+      `;
+
+      const playbackStatusEl = document.getElementById("playbackStatus");
+      const replayBtn = document.getElementById("replayLatestBtn");
+      if (replayBtn) {
+        replayBtn.addEventListener("click", () => {
+          void playBotReply(replyUrl, playbackStatusEl);
+        });
+      }
+
+      if (ui.autoPlayCheck.checked) {
+        void playBotReply(replyUrl, playbackStatusEl);
+      } else if (playbackStatusEl) {
+        playbackStatusEl.textContent = 'Đang tắt tự động phát (bấm "Nghe lại" hoặc play để nghe).';
+      }
+
+      if (state.turns === 1) {
+        ui.logList.innerHTML = "";
+      }
+      const timeLabel = new Date().toLocaleTimeString("vi-VN");
+      const item = document.createElement("div");
+      item.className = "log-item";
+      item.innerHTML = `
+        <div class="log-top">
+          <span><strong>#${state.turns}</strong> · ${timeLabel} · ${sourceLabel}</span>
+          <span class="verdict-pill ${cls}" style="margin:0">${verdictText} (${probPct}%)</span>
+        </div>
+        <div style="color:var(--muted);font-size:0.78rem">
+          ${durText}${sizeKb} · ${data.audio_tokens} audio tokens · ${data.latency_ms} ms · Trả lời: <em>"${data.reply_text}"</em>
+        </div>
+        <div class="audio-pair">
+          <div>
+            <div class="mini-label">Audio đầu vào đã gửi Jev</div>
+            <audio controls preload="metadata" src="${inputAudioUrl}"></audio>
+          </div>
+          <div>
+            <div class="mini-label">Audio Vivienne Multilingual phản hồi</div>
+            <audio controls preload="none" src="${replyUrl}"></audio>
+          </div>
+        </div>
+      `;
+      ui.logList.prepend(item);
+    }
+
+    async function startSileroVAD() {
+      const p = getParams();
+      if (!window.vad || !window.vad.MicVAD) {
+        throw new Error("Không tải được thư viện @ricky0123/vad-web.");
+      }
+      const modelChoice = state.engine === "silero_legacy" ? "legacy" : "v5";
+      setHeaderState("wait", "Đang tải Silero VAD & xin quyền Micro...", "Khởi tạo ONNX Runtime Web tại local...");
+
+      state.micVad = await window.vad.MicVAD.new({
+        model: modelChoice,
+        baseAssetPath: "/static/vendor/vad/",
+        onnxWASMBasePath: "/static/vendor/ort/",
+        ortConfig: (ort) => {
+          ort.env.logLevel = "error";
+          ort.env.wasm.numThreads = 1;
+        },
+        positiveSpeechThreshold: p.positiveSpeechThreshold,
+        negativeSpeechThreshold: p.negativeSpeechThreshold,
+        redemptionMs: p.redemptionMs,
+        minSpeechMs: p.minSpeechMs,
+        preSpeechPadMs: p.preSpeechPadMs,
+        submitUserSpeechOnPause: true,
+        onFrameProcessed: (probs, frame) => {
+          if (!state.isRunning) return;
+          if (state.botSpeaking && ui.muteWhileBotCheck.checked) {
+            ui.probFill.style.width = "0%";
+            ui.probText.textContent = "Bot đang nói";
+            state.silenceStartedAt = null;
+            return;
+          }
+          const isSpeechProb = Number(probs.isSpeech || 0);
+          const pct = Math.min(100, Math.max(0, Math.round(isSpeechProb * 100)));
+          ui.probFill.style.width = `${pct}%`;
+          ui.probText.textContent = `${pct}%`;
+          drawWaveform(frame);
+
+          const cur = getParams();
+          if (state.isSpeaking) {
+            if (isSpeechProb < cur.negativeSpeechThreshold) {
+              if (!state.silenceStartedAt) state.silenceStartedAt = performance.now();
+            } else {
+              state.silenceStartedAt = null;
+            }
+          }
+        },
+        onSpeechStart: () => {
+          if (state.botSpeaking && ui.muteWhileBotCheck.checked) return;
+          state.isSpeaking = true;
+          state.speechStartedAt = performance.now();
+          state.silenceStartedAt = null;
+          setHeaderState("speak", "Đang nói...", "Tiếp tục nói — ngừng đủ khoảng lặng sẽ tự cắt WAV gửi Jev.");
+        },
+        onVADMisfire: () => {
+          state.isSpeaking = false;
+          state.speechStartedAt = null;
+          state.silenceStartedAt = null;
+          if (state.isRunning) {
+            setHeaderState("listen", "Đang lắng nghe...", "Bỏ qua tiếng động ngắn dưới minSpeechMs.");
+          }
+        },
+        onSpeechEnd: async (audioFloat32) => {
+          state.isSpeaking = false;
+          state.speechStartedAt = null;
+          state.silenceStartedAt = null;
+          if (state.botSpeaking && ui.muteWhileBotCheck.checked) return;
+
+          const durationMs = (audioFloat32.length / 16000) * 1000;
+          const wavBuffer = encodeWav16BitPcm(audioFloat32, 16000);
+          const blob = new Blob([wavBuffer], { type: "audio/wav" });
+          try {
+            await sendAudioToJev(blob, "mic_silero.wav", durationMs, "Mic (Silero VAD)");
+          } catch (err) {
+            setHeaderState("err", "Lỗi gọi Jev API", err.message);
+          }
+        },
+      });
+    }
+
+    async function startEnergyVAD() {
+      setHeaderState("wait", "Đang bật Energy/RMS VAD...", "Xin quyền truy cập Micro...");
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioCtx.createMediaStreamSource(stream);
+      const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+
+      let chunks = [];
+      let padChunks = [];
+      let speaking = false;
+      let speechStartTs = 0;
+      let lastVoiceTs = 0;
+
+      const resampleTo16k = (input, inRate) => {
+        if (inRate === 16000) return input;
+        const ratio = inRate / 16000;
+        const outLen = Math.round(input.length / ratio);
+        const out = new Float32Array(outLen);
+        for (let i = 0; i < outLen; i++) {
+          const idx = Math.min(input.length - 1, Math.floor(i * ratio));
+          out[i] = input[idx];
+        }
+        return out;
+      };
+
+      const flushBuffer = async (force = false) => {
+        if (!speaking || chunks.length === 0) return;
+        const totalSamples = chunks.reduce((a, b) => a + b.length, 0);
+        const merged = new Float32Array(totalSamples);
+        let offset = 0;
+        for (const c of chunks) {
+          merged.set(c, offset);
+          offset += c.length;
+        }
+        chunks = [];
+        speaking = false;
+        state.isSpeaking = false;
+        state.speechStartedAt = null;
+        state.silenceStartedAt = null;
+
+        const durationMs = (merged.length / 16000) * 1000;
+        const p = getParams();
+        if (!force && durationMs < p.minSpeechMs) {
+          setHeaderState("listen", "Đang lắng nghe...", "Bỏ qua tiếng ngắn dưới minSpeechMs.");
+          return;
+        }
+        const wavBuffer = encodeWav16BitPcm(merged, 16000);
+        const blob = new Blob([wavBuffer], { type: "audio/wav" });
+        try {
+          await sendAudioToJev(blob, "mic_energy.wav", durationMs, "Mic (Energy VAD)");
+        } catch (err) {
+          setHeaderState("err", "Lỗi gọi Jev API", err.message);
+        }
+      };
+
+      processor.onaudioprocess = (ev) => {
+        if (!state.isRunning) return;
+        if (state.botSpeaking && ui.muteWhileBotCheck.checked) return;
+
+        const raw = ev.inputBuffer.getChannelData(0);
+        const frame16k = resampleTo16k(raw, audioCtx.sampleRate);
+        let sumSq = 0;
+        for (let i = 0; i < frame16k.length; i++) sumSq += frame16k[i] * frame16k[i];
+        const rms = Math.sqrt(sumSq / frame16k.length);
+
+        const p = getParams();
+        const rmsThresh = p.positiveSpeechThreshold * 0.12;
+        const normPct = Math.min(100, Math.round((rms / 0.12) * 100));
+        ui.probFill.style.width = `${normPct}%`;
+        ui.probText.textContent = `RMS ${rms.toFixed(3)}`;
+        drawWaveform(frame16k);
+
+        const frameMs = (frame16k.length / 16000) * 1000;
+        const maxPadChunks = Math.max(1, Math.ceil(p.preSpeechPadMs / frameMs));
+        const now = performance.now();
+
+        if (!speaking) {
+          padChunks.push(frame16k);
+          if (padChunks.length > maxPadChunks) padChunks.shift();
+          if (rms >= rmsThresh) {
+            speaking = true;
+            state.isSpeaking = true;
+            speechStartTs = now;
+            lastVoiceTs = now;
+            state.speechStartedAt = now;
+            state.silenceStartedAt = null;
+            chunks = [...padChunks];
+            padChunks = [];
+            setHeaderState("speak", "Đang nói...", "Phát hiện âm thanh vượt ngưỡng RMS.");
+          }
+        } else {
+          chunks.push(frame16k);
+          if (rms >= rmsThresh * 0.75) {
+            lastVoiceTs = now;
+            state.silenceStartedAt = null;
+          } else {
+            if (!state.silenceStartedAt) state.silenceStartedAt = lastVoiceTs;
+            if (now - lastVoiceTs >= p.redemptionMs) {
+              void flushBuffer(false);
+            }
+          }
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(audioCtx.destination);
+      state.energyRunner = {
+        flush: () => flushBuffer(true),
+        stop: async () => {
+          processor.disconnect();
+          source.disconnect();
+          stream.getTracks().forEach((t) => t.stop());
+          await audioCtx.close();
+        },
+      };
+    }
+
+    async function startListening() {
+      state.engine = ui.vadEngineSelect.value;
+      refreshParamLabels();
+      ui.toggleMicBtn.disabled = true;
+      try {
+        if (state.engine === "energy") {
+          await startEnergyVAD();
+        } else {
+          await startSileroVAD();
+        }
+        state.isRunning = true;
+        ui.toggleMicBtn.textContent = "Tắt Micro";
+        ui.toggleMicBtn.classList.add("active");
+        ui.flushBtn.disabled = false;
+        const p = getParams();
+        setHeaderState("listen", "Đang lắng nghe...", `Khoảng lặng ngắt câu: ${p.redemptionMs} ms`);
+      } catch (err) {
+        console.error(err);
+        setHeaderState("err", "Không thể bật Micro / VAD", err.message);
+        await stopListening();
+      } finally {
+        ui.toggleMicBtn.disabled = false;
+      }
+    }
+
+    async function stopListening() {
+      state.isRunning = false;
+      state.isSpeaking = false;
+      state.speechStartedAt = null;
+      state.silenceStartedAt = null;
+      if (state.micVad) {
+        try { await state.micVad.destroy(); } catch (_) {}
+        state.micVad = null;
+      }
+      if (state.energyRunner) {
+        try { await state.energyRunner.stop(); } catch (_) {}
+        state.energyRunner = null;
+      }
+      ui.toggleMicBtn.textContent = "Bật Mic & Bắt đầu nói";
+      ui.toggleMicBtn.classList.remove("active");
+      ui.flushBtn.disabled = true;
+      ui.probFill.style.width = "0%";
+      ui.probText.textContent = "0%";
+      drawWaveform(new Float32Array(0));
+      setHeaderState("", "Micro đang tắt", 'Bấm "Bật Mic" để tiếp tục nói chuyện.');
+    }
+
+    ui.toggleMicBtn.addEventListener("click", async () => {
+      await unlockAudioPlayback();
+      if (state.isRunning) await stopListening();
+      else await startListening();
+    });
+
+    ui.testSpeakerBtn.addEventListener("click", async () => {
+      await unlockAudioPlayback();
+      await playBotReply("/audio/01_da_nhan_thong_tin.mp3", document.getElementById("playbackStatus"));
+    });
+
+    ui.flushBtn.addEventListener("click", async () => {
+      if (state.micVad && state.micVad.frameProcessor && state.isSpeaking) {
+        state.micVad.frameProcessor.endSegment(state.micVad.handleFrameProcessorEvent);
+      } else if (state.energyRunner && state.isSpeaking) {
+        await state.energyRunner.flush();
+      }
+    });
+
+    ui.vadEngineSelect.addEventListener("change", async () => {
+      state.engine = ui.vadEngineSelect.value;
+      refreshParamLabels();
+      if (state.isRunning) {
+        await stopListening();
+        await startListening();
+      }
+    });
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        const p = PRESETS[btn.dataset.preset];
+        ui.redemptionSlider.value = p.redemptionMs;
+        ui.posSlider.value = p.pos;
+        ui.negSlider.value = p.neg;
+        ui.minSpeechSlider.value = p.minSpeechMs;
+        ui.prePadSlider.value = p.prePadMs;
+        refreshParamLabels();
+      });
+    });
+
+    [
+      ui.redemptionSlider,
+      ui.posSlider,
+      ui.negSlider,
+      ui.minSpeechSlider,
+      ui.prePadSlider,
+      ui.orderThreshSlider,
+      ui.jokeThreshSlider,
+      ui.volumeSlider,
+    ].forEach((el) => {
+      el.addEventListener("input", () => {
+        if (el !== ui.volumeSlider && el !== ui.orderThreshSlider && el !== ui.jokeThreshSlider) {
+          document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("selected"));
+        }
+        refreshParamLabels();
+      });
+    });
+
+    ui.pipelineModeSelect.addEventListener("change", refreshParamLabels);
+
+    ui.clearLogBtn.addEventListener("click", () => {
+      state.turns = 0;
+      ui.turnCount.textContent = "0 lượt";
+      ui.logList.innerHTML = '<div style="color:var(--muted);font-size:0.84rem">Đã xóa nhật ký.</div>';
+    });
+
+    async function runQuickTtsTest() {
+      const text = ui.ttsInput.value.trim();
+      if (!text) return;
+      await unlockAudioPlayback();
+      ui.testTtsBtn.disabled = true;
+      ui.quickTestStatus.textContent = "Đang tạo Edge TTS Vivienne Multilingual và gửi lên gemini-decision-1...";
+      try {
+        const p = getParams();
+        if (p.pipelineMode === "tree") {
+          const resp = await fetch("/api/tree-tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text,
+              joke_threshold: p.jokeThreshold,
+              serious_threshold: 0.50,
+              current_node: state.currentNode || "root",
+            }),
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+          renderTreeResult(data, data.input_audio_url, `Edge TTS: "${text}"`);
+          ui.quickTestStatus.textContent = `Hoàn tất trong ${data.latency_ms} ms (${data.status}).`;
+        } else {
+          const resp = await fetch("/api/test-tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text,
+              threshold: p.orderThreshold,
+              mode: ui.matchModeSelect.value || "intent",
+            }),
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+          renderTurnResult(data, data.input_audio_url, `Edge TTS: "${text}"`);
+          ui.quickTestStatus.textContent = `Hoàn tất trong ${data.latency_ms} ms.`;
+        }
+      } catch (err) {
+        ui.quickTestStatus.textContent = `Lỗi: ${err.message}`;
+      } finally {
+        ui.testTtsBtn.disabled = false;
+      }
+    }
+
+    document.querySelectorAll(".joke-preset-btn, .serious-preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ui.pipelineModeSelect.value = "tree";
+        setCurrentNode("root");
+        refreshParamLabels();
+        ui.ttsInput.value = btn.dataset.text || "";
+        void runQuickTtsTest();
+      });
+    });
+
+    document.querySelectorAll(".followup-preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ui.pipelineModeSelect.value = "tree";
+        setCurrentNode(btn.dataset.node || "dat_hang_collect_info");
+        refreshParamLabels();
+        ui.ttsInput.value = btn.dataset.text || "";
+        void runQuickTtsTest();
+      });
+    });
+
+    ui.resetNodeBtn.addEventListener("click", () => {
+      setCurrentNode("root");
+      setHeaderState("ok", "Đã quay về Node Gốc (root)", "Nói nhu cầu chính (đặt hàng, hỏi giá, ship, bảo hành...).");
+    });
+
+    ui.enterFollowupBtn.addEventListener("click", () => {
+      setCurrentNode("dat_hang_collect_info");
+      setHeaderState("ok", "Đang ở nhánh con (dat_hang_collect_info)", "Hỏi thêm QA hoặc đọc tên & SĐT để Gemini 3.1 Flash-Lite tự lưu.");
+    });
+
+    ui.refreshCustomersBtn.addEventListener("click", () => {
+      void refreshCustomersTable();
+    });
+
+    ui.clearCustomersBtn.addEventListener("click", async () => {
+      await fetch("/api/customers", { method: "DELETE" });
+      await refreshCustomersTable();
+    });
+
+    async function runSampleTest(sampleName, label) {
+      await unlockAudioPlayback();
+      ui.quickTestStatus.textContent = `Đang test ${label} với gemini-decision-1...`;
+      try {
+        const resp = await fetch("/api/test-sample", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sample: sampleName,
+            threshold: getParams().orderThreshold,
+            mode: ui.matchModeSelect.value || "intent",
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+        renderTurnResult(data, data.input_audio_url, label);
+        ui.quickTestStatus.textContent = `Hoàn tất trong ${data.latency_ms} ms.`;
+      } catch (err) {
+        ui.quickTestStatus.textContent = `Lỗi: ${err.message}`;
+      }
+    }
+
+    ui.testTtsBtn.addEventListener("click", runQuickTtsTest);
+    ui.sampleOrderBtn.addEventListener("click", () => runSampleTest("co_dat_hang", "Mẫu: Có đặt hàng"));
+    ui.sampleNoOrderBtn.addEventListener("click", () => runSampleTest("khong_dat_hang", "Mẫu: Không đặt hàng"));
+
+    ui.fileUploadInput.addEventListener("change", async (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      await unlockAudioPlayback();
+      ui.quickTestStatus.textContent = `Đang gửi ${file.name} lên gemini-decision-1...`;
+      try {
+        await sendAudioToJev(file, file.name, null, `Upload: ${file.name}`);
+        ui.quickTestStatus.textContent = `Đã xử lý ${file.name}.`;
+      } catch (err) {
+        ui.quickTestStatus.textContent = `Lỗi: ${err.message}`;
+      } finally {
+        ev.target.value = "";
+      }
+    });
+
+    // Check backend health on load
+    fetch("/api/health")
+      .then((r) => r.json())
+      .then((h) => {
+        if (h.status === "ok") {
+          setHeaderState("ok", "Server sẵn sàng", "Bật Mic để nói thử hoặc chỉnh khoảng lặng bên phải.");
+          ui.orderThreshSlider.value = h.default_threshold ?? 0.5;
+          refreshParamLabels();
+        }
+      })
+      .catch(() => {
+        setHeaderState("err", "Mất kết nối server", "Kiểm tra python main.py web.");
+      });
+
+    refreshParamLabels();
+    drawWaveform(new Float32Array(0));
+    void refreshCustomersTable();
+  </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# Khóa, dữ liệu và môi trường máy không được vào image
+.env
+.env.*
+.venv
+data
+*.db
+*.db-*
+__pycache__
+.pytest_cache
+.pytest_tmp
+.deepeval
+tests

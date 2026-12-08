@@ -1,0 +1,32 @@
+# Bridge AI của Penta Business. Chạy (COMPANY=<thư mục trong companies/>): docker compose up -d --build   (tự chạy lại cùng Docker)
+name: penta-bridge
+
+services:
+  bridge:
+    build: .
+    image: penta-bridge:local
+    restart: unless-stopped
+    env_file:
+      - ./.env
+    environment:
+      # trong container, "localhost" là chính nó: gọi các dịch vụ trên máy chủ qua host.docker.internal
+      CHATWOOT_URL: http://host.docker.internal:3000
+      ERPNEXT_URL: http://host.docker.internal:8080
+      KNOWLEDGE_DIR: /company/tai_lieu_AI
+      PRODUCT_LABELS_FILE: /company/nhan_san_pham.txt
+      BRIDGE_DB_PATH: /data/bridge_events.db
+    volumes:
+      # tài liệu AI và nhãn sản phẩm của công ty: chỉ đọc
+      - ../../companies/${COMPANY:-mau}:/company:ro
+      # chỉ đọc GEMINI_API_KEY từ file này (xem config.py)
+      - ../crm/.env:/CRM/.env:ro
+      - ./data:/data
+    ports:
+      # chỉ mở trên máy này; Chatwoot gọi vào qua host.docker.internal
+      - "127.0.0.1:8100:8100"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"

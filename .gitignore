@@ -1,0 +1,17 @@
+# Bí mật và dữ liệu: không bao giờ commit
+.env
+*.db
+*.sqlite
+data/
+backups/
+*.bak*
+companies/*
+!companies/mau/
+
+# Môi trường và cache
+.venv/
+__pycache__/
+.pytest_cache/
+.pytest_tmp/
+.deepeval/
+node_modules/
